@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fashion-MNIST project report</title>
+<style>
+  @page { size: A4; margin: 14mm 15mm; }
+  body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 9.3pt; line-height: 1.32; color: #111; margin: 0; }
+  h1 { font-size: 15pt; margin: 0 0 2pt; }
+  h2 { font-size: 10.6pt; margin: 8pt 0 2pt; color: #1f5fa8; break-after: avoid; }
+  .keep { break-inside: avoid; }
+  p { margin: 0 0 4pt; }
+  .meta { font-size: 8.8pt; margin-bottom: 4pt; }
+  table { border-collapse: collapse; width: 100%; margin: 3pt 0 5pt; font-size: 8.5pt; }
+  th, td { border: 0.5pt solid #999; padding: 2pt 4pt; text-align: left; vertical-align: top; }
+  th { background: #e9f0f8; }
+  td.n, th.n { text-align: right; }
+  ul { margin: 0 0 4pt; padding-left: 13pt; }
+  li { margin-bottom: 1.5pt; }
+  .figrow { display: flex; gap: 8pt; align-items: flex-start; margin: 3pt 0; }
+  .figrow figure { margin: 0; }
+  figure img { width: 100%; display: block; }
+  figcaption { font-size: 8pt; color: #333; margin-top: 2pt; }
+  .refs { font-size: 8.2pt; }
+  .refs li { margin-bottom: 1pt; }
+  .todo { background: #fff3c4; padding: 0 2pt; }
+  code { font-size: 8.4pt; }
+</style>
+</head>
+<body>
+
+<h1>Fashion-MNIST: comparing a VAE with a GAN, and logistic regression with a small neural network</h1>
+<p class="meta"><b>Jean Galant Yombouno</b> (262168017) · MSc Artificial Intelligence and Intelligent Systems · Special Topics in
+Artificial Intelligence, Assoc. Prof. Dr. Seda Karateke · 22 December 2026<br>
+<b>Repository:</b> https://github.com/jgigrec323/fashion-mnist-vae-gan · <b>submitted version:</b> release tag <code>v1.0</code></p>
+
+<h2>1. Question</h2>
+<p>How do VAE and GAN outputs compare under a fixed data and training budget, and which discriminative model better
+distinguishes the clothing categories? One observation is one 28 × 28 grayscale clothing image. The classification target
+is its category, one of ten (0 T-shirt/top, 1 Trouser, 2 Pullover, 3 Dress, 4 Coat, 5 Sandal, 6 Shirt, 7 Sneaker, 8 Bag,
+9 Ankle boot). The two tasks are evaluated separately.</p>
+
+<h2>2. Data and partitions</h2>
+<p>Fashion-MNIST [1] was loaded with <code>torchvision.datasets.FashionMNIST</code> [9]. With seed 42, I sampled 1,000
+fitting and 200 validation images per class from the official training set, without overlap, and 200 test images per class
+from the official test set: 10,000 fitting, 2,000 validation and 2,000 test images, 10 classes equally represented in each.
+The indices are saved relative to their official source. No index is shared between partitions and no exact duplicate image
+(same pixels) was found across or inside them, so nothing was excluded. All models were fitted on the fitting partition
+only; validation was used to select the VAE checkpoint; the test partition was used only for the final scores.</p>
+
+<h2>3. Models</h2>
+<table>
+<tr><th>Model</th><th>Configuration</th><th class="n">Parameters</th><th>Training</th></tr>
+<tr><td>VAE [2]</td><td>Fully connected, 784–256–(20 mean, 20 log-variance)–256–784; ReLU, sigmoid output; pixels in [0, 1]</td>
+<td class="n">418,104</td><td>Adam [7], lr 0.0002; 10 epochs, batch 128, 790 updates; 1.4 s on CPU</td></tr>
+<tr><td>GAN [3]</td><td>Generator 100–256–784 (ReLU, tanh); discriminator 784–256–1 (LeakyReLU 0.2, sigmoid); pixels in [−1, 1]</td>
+<td class="n">227,344 + 201,217</td><td>Adam, lr 0.0002, betas (0.5, 0.999); 10 epochs, batch 128, 790 + 790 updates; 1.7 s on CPU</td></tr>
+<tr><td>Logistic regression</td><td><code>LogisticRegression(C=1.0, solver="lbfgs", max_iter=1000)</code></td>
+<td class="n">7,850</td><td>converged after 416 iterations</td></tr>
+<tr><td>MLP</td><td><code>MLPClassifier(hidden_layer_sizes=(128,), max_iter=200, random_state=42)</code></td>
+<td class="n">101,770</td><td>stopped at 200 iterations with a convergence warning; limit kept</td></tr>
+<tr><td>Reference</td><td><code>DummyClassifier(strategy="most_frequent")</code></td><td class="n">0</td><td>none</td></tr>
+</table>
+<p><b>VAE.</b> The encoder outputs a mean and a log-variance for each of 20 latent numbers (the approximate latent
+distribution). A code is drawn as z = mean + exp(0.5 · log-variance) · noise (reparameterisation) and decoded into 784
+pixels. The loss is binary cross-entropy summed over pixels plus the KL divergence to the prior N(0, I) summed over latent
+dimensions, averaged over images. The checkpoint with the lowest validation loss was selected (epoch 10: 258.71
+reconstruction + 16.24 KL = 274.95). New images are decoded from codes drawn from N(0, I).
+<b>GAN.</b> Built from the lecture example [5]. Each batch, the discriminator is trained with binary cross-entropy to
+answer 1 for real and 0 for generated images; then the generator is trained with the non-saturating loss, so that the
+discriminator answers 1 on its images. It was evaluated at the final epoch, as predeclared. The discriminator classifies
+real against fake, a different task from the ten-category classification.
+<b>Classifiers.</b> Each outputs ten probabilities in label order 0–9; the prediction is the most probable class. Logistic
+regression has linear decision boundaries; the MLP's hidden layer gives nonlinear ones. Pixels are scaled to [0, 1] and
+flattened to 784 features. No setting was tuned. Seed 42 throughout; Python 3.12.16, PyTorch 2.16.0 [8], torchvision
+0.29.2, NumPy 2.5.5, scikit-learn 1.10.0 [10]; Apple M2 CPU.</p>
+
+<h2>4. Metric definitions</h2>
+<p><b>MMD²</b> [4] compares 1,000 real test images x (100 per class, sampled once, seed 42) with 1,000 images y decoded
+from independent prior samples (seed 42), all as 784 pixels in [0, 1]. With the RBF kernel
+k(u, v) = exp(−‖u − v‖² / (2σ²)), the biased estimate is MMD² = mean(K<sub>xx</sub>) + mean(K<sub>yy</sub>) −
+2 mean(K<sub>xy</sub>), diagonals included. σ = 11.4548 is the median distance between distinct pairs among 1,000 fitting
+images (100 per class, seed 42) and is the same for both models. Lower is better. <b>Reconstruction MSE</b> is the mean
+squared pixel difference between each test image and its reconstruction from the posterior mean. For the classifiers:
+<b>accuracy</b>, and <b>macro</b>-precision, recall and F1 (the unweighted mean over the ten classes), with
+<code>zero_division=0</code>.</p>
+
+<div class="keep">
+<h2>5. Results</h2>
+<div class="figrow">
+<div style="flex: 1.15">
+<table>
+<tr><th>Table 1. Generation</th><th class="n">MMD²</th><th class="n">Test reconstruction MSE</th></tr>
+<tr><td>VAE (epoch 10 checkpoint)</td><td class="n">0.0553</td><td class="n">0.0255</td></tr>
+<tr><td>GAN (final epoch)</td><td class="n">0.0719</td><td class="n">not applicable</td></tr>
+<tr><td>Real against other real test images (reference)</td><td class="n">0.0005</td><td class="n">–</td></tr>
+</table>
+<table>
+<tr><th>Table 2. Classification (test)</th><th class="n">Accuracy</th><th class="n">Macro-prec.</th><th class="n">Macro-rec.</th><th class="n">Macro-F1</th></tr>
+<tr><td>Majority reference</td><td class="n">0.1000</td><td class="n">0.0100</td><td class="n">0.1000</td><td class="n">0.0182</td></tr>
+<tr><td>Logistic regression</td><td class="n">0.8280</td><td class="n">0.8292</td><td class="n">0.8280</td><td class="n">0.8283</td></tr>
+<tr><td>MLP</td><td class="n">0.8685</td><td class="n">0.8701</td><td class="n">0.8685</td><td class="n">0.8691</td></tr>
+</table>
+<p><b>Generation.</b> Under the same data and budget, the VAE's samples are closer to real images in pixel space than the
+GAN's. Both are far from real: two groups of real images score about a hundred times lower. Both models turn random codes
+into clothing-like shapes that were gray noise before training.</p>
+<p><b>Classification.</b> The MLP is about four points above logistic regression, and both are far above the reference.
+Validation macro-F1 (0.858 and 0.828) is close to the test values.</p>
+</div>
+<figure style="flex: 1">
+<img src="figures/samples.png" alt="Samples from the VAE and the GAN">
+<figcaption>Figure 1. Final prior samples, VAE (left) and GAN (right), same display settings. The before-training grids,
+loss curves, reconstructions and confusion matrices are in the notebook.</figcaption>
+</figure>
+</div>
+</div>
+
+<h2>6. Errors</h2>
+<ul>
+<li><b>VAE failure: blur.</b> The average difference between neighbouring pixels is 0.040, half of the real images' 0.079.
+Outlines survive but prints, straps and textures are lost, in samples and in reconstructions.</li>
+<li><b>GAN failure: speckled noise and repeated outlines.</b> The same measure is 0.130, well above real images: pixels
+jump between light and dark, even in the background, and the samples repeat a few rough shapes. In the last epoch the
+discriminator still answers 0.76 on real and 0.32 on generated images.</li>
+<li><b>Low variety in both.</b> The average distance between two samples is 5.1 (VAE) and 6.6 (GAN) against 11.3 for real
+images.</li>
+<li><b>Nearest fitting image.</b> For two samples per model, the nearest fitting image is 4.1 to 6.6 away (a copy would be
+near 0), so these four are not memorised images. This is an exploratory check only.</li>
+<li><b>Classifier errors.</b> The most confused pair is T-shirt/top and Shirt: the MLP calls 25 of 200 T-shirts "Shirt"
+and 20 of 200 shirts "T-shirt/top". Errors concentrate in the upper-body classes (T-shirt, Pullover, Coat, Shirt), which
+share one outline at this size. The four most confident MLP errors (selection rule: highest probability given to a wrong
+class) are two short-sleeved shirts called T-shirts, a high-top sneaker called an ankle boot and a round bag called a
+sneaker, each with probability near 1.</li>
+</ul>
+
+<h2>7. Limitations</h2>
+<ul>
+<li><b>Small subset.</b> 10,000 of 60,000 training images; on 2,000 test images, one image is 0.05 accuracy points.</li>
+<li><b>One seed.</b> Each model was trained once; the run-to-run variation, likely large for the GAN, is unknown.</li>
+<li><b>Pixel-based MMD².</b> It penalises blur less than noise, depends on one σ, and does not by itself establish perceptual
+quality, coverage of the ten categories or absence of memorisation.</li>
+<li><b>Budgets.</b> Both generators had 10 epochs and 790 batches, but the GAN trains two networks and uses different Adam
+betas; it might improve with more training, which was not tested. The MLP had not fully converged.</li>
+<li><b>Real product photographs.</b> These images are tiny, gray, centred and on a black background. The results say
+nothing about colour, high-resolution photos with backgrounds, models and varied angles.</li>
+</ul>
+
+<h2>8. Use of AI declaration</h2>
+<p><b>Tool:</b> Anthropic Claude Code, model Claude Fable 5.2 (<code>claude-fable-5-2</code>), used on 20 and 21 December
+2026. No other AI tool was used. <b>Scope:</b> explaining the brief and the concepts to me; writing the code and text of
+all notebook cells (Parts 1–8), the README and this report (all sections, both tables and Figure 1); reading the lecture
+slides to adapt the GAN example. <b>Verification:</b> every number is a measured result of executing the notebook; a
+dedicated notebook cell recomputes MMD², accuracy, macro-F1, reconstruction MSE, both VAE loss parts and the parameter
+counts in a second, explicit way, and all checks pass; repeated full runs give identical results apart from training
+times; every reference link was opened.
+<span class="todo">[Student verification, to complete: what I personally re-ran, read and checked.]</span>
+I remain responsible for the code, calculations, references and conclusions.</p>
+
+<h2>9. References</h2>
+<ol class="refs">
+<li>Xiao, H., Rasul, K., &amp; Vollgraf, R. (2017). Fashion-MNIST: a novel image dataset for benchmarking machine learning
+algorithms. arXiv:1708.07747. https://arxiv.org/abs/1708.07747 (dataset; MIT licence, https://github.com/zalandoresearch/fashion-mnist)</li>
+<li>Kingma, D. P., &amp; Welling, M. (2014). Auto-encoding variational Bayes. ICLR. https://arxiv.org/abs/1312.6114 (VAE)</li>
+<li>Goodfellow, I., et al. (2014). Generative adversarial nets. NeurIPS 27. https://arxiv.org/abs/1406.2661 (GAN)</li>
+<li>Gretton, A., Borgwardt, K. M., Rasch, M. J., Schölkopf, B., &amp; Smola, A. (2012). A kernel two-sample test. JMLR, 13,
+723–773. https://jmlr.org/papers/v13/gretton12a.html (MMD²)</li>
+<li>Karateke, S. (2026). Generative vs Discriminative Models [lecture slides, 8–15 December 2026]. (GAN example code, VAE outline)</li>
+<li>PyTorch. Basic VAE example [source code]. https://github.com/pytorch/examples/tree/main/vae (VAE layer layout)</li>
+<li>Kingma, D. P., &amp; Ba, J. (2015). Adam: a method for stochastic optimization. ICLR. https://arxiv.org/abs/1412.6980 (optimiser)</li>
+<li>Paszke, A., et al. (2019). PyTorch: an imperative style, high-performance deep learning library. NeurIPS 32.
+https://arxiv.org/abs/1912.01703 (VAE and GAN implementation)</li>
+<li>torchvision. FashionMNIST dataset loader [documentation].
+https://docs.pytorch.org/vision/stable/generated/torchvision.datasets.FashionMNIST.html (data loading)</li>
+<li>Pedregosa, F., et al. (2011). Scikit-learn: machine learning in Python. JMLR, 12, 2825–2830.
+https://jmlr.org/papers/v12/pedregosa11a.html (classifiers and metrics)</li>
+</ol>
+
+</body>
+</html>
